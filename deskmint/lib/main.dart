@@ -90,7 +90,7 @@ class _DeskMintAppState extends State<DeskMintApp> {
   void dispose() {
     _controller.removeListener(_onStateChanged);
     LocalPetGifLoader.libraryVersion.removeListener(_onStateChanged);
-    _configService.saveNow(_controller);
+    DeskMintConfigService.saveNow(_controller);
     _configService.dispose();
     _tray.dispose();
     _controller.dispose();

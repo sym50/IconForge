@@ -20,8 +20,6 @@ class DeskMintTrayService with TrayListener {
       items: [
         MenuItem(key: 'show', label: '打开 DeskMint'),
         MenuItem.separator(),
-        MenuItem(key: 'scan_guard', label: '立即检测升级重置'),
-        MenuItem(key: 'refresh_cache', label: '刷新桌面图标缓存'),
         MenuItem(key: 'toggle_theme', label: '切换黑/白主题'),
         MenuItem.separator(),
         MenuItem(key: 'exit', label: '退出 DeskMint'),
@@ -52,14 +50,6 @@ class DeskMintTrayService with TrayListener {
       case 'show':
         await windowManager.show();
         await windowManager.focus();
-        break;
-      case 'scan_guard':
-        controller.showToast('守护运行正常，无重置项');
-        await windowManager.show();
-        await windowManager.focus();
-        break;
-      case 'refresh_cache':
-        controller.showToast('已刷新 Windows 桌面与任务栏图标缓存');
         break;
       case 'toggle_theme':
         controller.toggleDark();

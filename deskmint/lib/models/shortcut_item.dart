@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show debugPrint;
@@ -77,14 +78,6 @@ class ShortcutItem {
   }
 }
 
-class SnapshotRecord {
-  final String id;
-  final String name;
-  final String date;
-  const SnapshotRecord({required this.id, required this.name, required this.date});
-}
-
-
 class DesktopLayoutSnapshot {
   final String id;
   final String name;
@@ -98,13 +91,6 @@ class DesktopLayoutSnapshot {
     required this.iconCount,
     required this.savedAt,
   });
-}
-
-class GuardLogItem {
-  final String appName;
-  final String time;
-  final String action;
-  const GuardLogItem({required this.appName, required this.time, required this.action});
 }
 
 class AppController extends ChangeNotifier {
@@ -129,9 +115,8 @@ class AppController extends ChangeNotifier {
   bool softShadowEnabled = true;
   bool skeuoModeActive = false;
   double skeuoShadowStrength = 26;
-  bool skeuoFallbackGeneric = false;
   String skeuoFilter = '全部';
-  final Map<String, int> skeuoVariantIndex = {'vscode': 0, 'edge': 0, 'clash': 1, 'ypm': 0, 'notion': 0, 'steam': 0};
+  final Map<String, int> _skeuoVariants = {};
   static const defaultCommunitySourceUrl = 'https://raw.githubusercontent.com/RANH-F/Smartisan-original-launcher/main/icons';
   String communitySourceUrl = defaultCommunitySourceUrl;
 
@@ -147,7 +132,6 @@ class AppController extends ChangeNotifier {
 
   final List<Map<String, dynamic>> undoStack = [];
   final List<Map<String, dynamic>> redoStack = [];
-  String lastBackup = '今天 21:40';
 
   static const presets = <StudioPreset>[
     StudioPreset(name: '暗夜黑曜', bgStart: Color(0xFF1E1E24), bgEnd: Color(0xFF0F0F13), radius: 26),
@@ -157,26 +141,15 @@ class AppController extends ChangeNotifier {
   ];
 
   final List<ShortcutItem> shortcuts = [];
-  final Set<String> _shortcutFolders = {};
+  final Map<String, String> _shortcutFolders = {};
+  List<String> get shortcutFolders => List.unmodifiable(_shortcutFolders.values);
+  bool explorerContextMenuBusy = false;
   bool shortcutLoading = true;
   bool shortcutScanFailed = false;
   int _scanRevision = 0;
   bool _disposed = false;
 
-  final List<SnapshotRecord> snapshots = [
-    const SnapshotRecord(id: 'vscode', name: 'VS Code', date: '12-05 20:15'),
-    const SnapshotRecord(id: 'clash', name: 'Clash Verge', date: '12-04 22:48'),
-  ];
-
-  final List<DesktopLayoutSnapshot> layoutPresets = [
-    const DesktopLayoutSnapshot(id: 'layout_4k', name: '外接 4K 办公布局', resolution: '3840×2160', iconCount: 18, savedAt: '今天 21:10'),
-    const DesktopLayoutSnapshot(id: 'layout_laptop', name: '笔记本单屏布局', resolution: '2560×1600', iconCount: 18, savedAt: '昨天 18:30'),
-  ];
-
-  final List<GuardLogItem> guardLogs = [
-    const GuardLogItem(appName: 'VS Code', time: '今天 22:18', action: '升级后已自动换回自定义图标'),
-    const GuardLogItem(appName: 'Edge', time: '昨天 19:05', action: '升级后已自动换回任务栏图标'),
-  ];
+  final List<DesktopLayoutSnapshot> layoutPresets = [];
 
   bool get dark => palette.isDark;
   bool get showDock => batchMode || editingId != null;
@@ -200,7 +173,7 @@ class AppController extends ChangeNotifier {
     notifyListeners();
 
     try {
-      final results = await ShortcutLibrary.scan(_shortcutFolders.toList());
+      final results = await ShortcutLibrary.scan(shortcutFolders);
       if (_disposed || revision != _scanRevision) return;
 
       final previous = {for (final item in shortcuts) item.id: item};
@@ -229,6 +202,7 @@ class AppController extends ChangeNotifier {
 
       final ids = shortcuts.map((item) => item.id).toSet();
       batchSelectedIds.retainAll(ids);
+      _skeuoVariants.removeWhere((id, _) => !ids.contains(id));
       if (editingId != null && !ids.contains(editingId)) {
         editingId = null;
         undoStack.clear();
@@ -321,34 +295,8 @@ class AppController extends ChangeNotifier {
     notifyListeners();
   }
 
-  void toggleRemoveArrow() {
-    removeShortcutArrow = !removeShortcutArrow;
-    showToast(removeShortcutArrow ? '已去除小箭头并自动刷新桌面' : '已还原系统小箭头');
-    notifyListeners();
-  }
-
-  void toggleRemoveShield() {
-    removeUacShield = !removeUacShield;
-    showToast(removeUacShield ? '已去除 UAC 盾牌并自动刷新桌面' : '已还原系统盾牌');
-    notifyListeners();
-  }
-
-  void toggleLaunchAtStartup() {
-    launchAtStartup = !launchAtStartup;
-    showToast(launchAtStartup ? '已开启免 UAC 静默自启' : '已关闭开机自启');
-    notifyListeners();
-  }
-
-  void toggleAutoRestore() {
-    autoRestoreOnUpgrade = !autoRestoreOnUpgrade;
-    notifyListeners();
-  }
-
   void toggleSkeuoMode() {
     skeuoModeActive = !skeuoModeActive;
-    showToast(skeuoModeActive
-        ? '已启用拟物桌面：保留透明轮廓并自动叠加柔和投影'
-        : '已无损切回现代超椭圆风格');
     notifyListeners();
   }
 
@@ -362,19 +310,13 @@ class AppController extends ChangeNotifier {
     notifyListeners();
   }
 
-  void toggleSkeuoFallback() {
-    skeuoFallbackGeneric = !skeuoFallbackGeneric;
+  int skeuoVariant(ShortcutItem item) => _skeuoVariants[item.id] ?? 0;
+
+  void cycleSkeuoVariant(ShortcutItem item) {
+    if (item.previewPng == null || !skeuoModeActive) return;
+    _skeuoVariants[item.id] = (skeuoVariant(item) + 1) % 3;
     notifyListeners();
   }
-
-  void cycleSkeuoVariant(String id) {
-    final cur = skeuoVariantIndex[id] ?? 0;
-    skeuoVariantIndex[id] = (cur + 1) % 3;
-    showToast('已切换变体 ${(cur + 1) % 3 + 1} / 3');
-    notifyListeners();
-  }
-
-  bool isSkeuoMatched(String id) => skeuoVariantIndex.containsKey(id);
 
   void toggleSoftShadow() {
     softShadowEnabled = !softShadowEnabled;
@@ -384,7 +326,7 @@ class AppController extends ChangeNotifier {
   void subscribeCommunitySource(String url) {
     final trimmed = url.trim();
     communitySourceUrl = trimmed.isEmpty ? defaultCommunitySourceUrl : trimmed;
-    showToast('已保存图标源并开始同步 index.json 清单');
+    showToast('已保存图标源地址，在线同步尚未接入');
     notifyListeners();
   }
 
@@ -395,59 +337,49 @@ class AppController extends ChangeNotifier {
   }
 
 
-  void toggleAutoHotRefreshTaskbar() {
-    autoHotRefreshTaskbar = !autoHotRefreshTaskbar;
-    showToast(autoHotRefreshTaskbar ? '已开启：换图标后自动无感热刷新任务栏' : '已关闭任务栏自动热刷新');
+  Future<void> toggleExplorerContextMenu() async {
+    if (explorerContextMenuBusy) return;
+    explorerContextMenuBusy = true;
     notifyListeners();
+    final enabled = !explorerContextMenu;
+    try {
+      await DeskMintConfigService.applyExplorerContextMenu(enabled);
+      if (_disposed) return;
+      explorerContextMenu = enabled;
+      showToast(enabled ? '已添加资源管理器右键菜单' : '已移除资源管理器右键菜单');
+    } catch (error) {
+      if (_disposed) return;
+      debugPrint('DeskMint context menu: $error');
+      showToast('右键菜单更新失败，请重试');
+    } finally {
+      explorerContextMenuBusy = false;
+      if (!_disposed) notifyListeners();
+    }
   }
 
-  void toggleExplorerContextMenu() {
-    explorerContextMenu = !explorerContextMenu;
-    DeskMintConfigService.applyExplorerContextMenu(explorerContextMenu);
-    showToast(explorerContextMenu ? '已添加资源管理器右键「用 DeskMint 换图标」' : '已移除资源管理器右键菜单');
-    notifyListeners();
+  void restoreShortcutFolders(Iterable<String> paths) {
+    for (final path in paths) {
+      _registerShortcutFolder(path);
+    }
   }
 
-  void saveCurrentLayoutPreset() {
-    final now = DateTime.now();
-    final hh = now.hour.toString().padLeft(2, '0');
-    final mm = now.minute.toString().padLeft(2, '0');
-    layoutPresets.insert(
-      0,
-      DesktopLayoutSnapshot(
-        id: 'layout_${now.millisecondsSinceEpoch}',
-        name: '桌面快照 ${layoutPresets.length + 1}',
-        resolution: '2560×1440',
-        iconCount: shortcuts.length + 10,
-        savedAt: '今天 $hh:$mm',
-      ),
-    );
-    showToast('已保存当前桌面图标位置快照');
-    notifyListeners();
-  }
-
-  void restoreLayoutPreset(String id) {
-    final preset = layoutPresets.firstWhere((e) => e.id == id, orElse: () => layoutPresets.first);
-    showToast('已一键还原「${preset.name}」的桌面图标位置');
-    notifyListeners();
-  }
-
-  void deleteLayoutPreset(String id) {
-    layoutPresets.removeWhere((e) => e.id == id);
-    showToast('已删除布局快照');
-    notifyListeners();
-  }
-
-  void addDroppedFolder(String folderPath) {
-    final clean = folderPath.replaceAll(RegExp(r'[/\\]+$'), '');
-    final name = clean.split(RegExp(r'[/\\]')).last;
-    final id = 'folder:${folderPath.toLowerCase()}';
-    shortcuts.removeWhere((item) => item.id == id);
+  String? _registerShortcutFolder(String path) {
+    final folder = Directory(path);
+    if (!folder.isAbsolute) return null;
+    final key = folder.uri.normalizePath().toFilePath()
+        .replaceFirst(RegExp(r'[/\]+$'), '')
+        .toLowerCase();
+    final id = 'folder:$key';
+    if (_shortcutFolders.containsKey(id)) return id;
+    _shortcutFolders[id] = folder.path;
+    final name = key.isEmpty
+        ? folder.path
+        : folder.path.replaceFirst(RegExp(r'[/\]+$'), '').split(RegExp(r'[/\]')).last;
     shortcuts.insert(
       0,
       ShortcutItem(
         id: id,
-        name: name.isEmpty ? '自定义文件夹' : name,
+        name: name.isEmpty ? folder.path : name,
         folder: '文件夹',
         status: ShortcutStatus.systemDefault,
         glyph: IconGlyph.folder,
@@ -456,16 +388,18 @@ class AppController extends ChangeNotifier {
         radius: 24,
       ),
     );
-    folderFilter = '全部';
-    openEditor(id);
-    showToast('已添加文件夹「$name」');
-    if (_shortcutFolders.add(folderPath)) refreshShortcuts();
+    return id;
   }
 
-  void toggleFollowSystemThemeIcons() {
-    followSystemThemeIcons = !followSystemThemeIcons;
-    showToast(followSystemThemeIcons ? '已开启：系统深浅切换时自动更换对应桌面图标' : '已关闭深浅图标自动联动');
-    notifyListeners();
+  void addDroppedFolder(String folderPath) {
+    final previousCount = _shortcutFolders.length;
+    final id = _registerShortcutFolder(folderPath);
+    if (id == null) return;
+    final added = _shortcutFolders.length != previousCount;
+    if (added) DeskMintConfigService.saveNow(this);
+    folderFilter = '全部';
+    openEditor(id);
+    if (added && _scanRevision > 0) refreshShortcuts();
   }
 
   void importLocalIconPack() {
@@ -550,7 +484,7 @@ class AppController extends ChangeNotifier {
       ..bgStart = const Color(0xFF14B8A6)
       ..bgEnd = const Color(0xFF0F766E)
       ..radius = 26;
-    showToast('已同步当前壁纸主色');
+    showToast('已预览薄荷配色');
     notifyListeners();
   }
 
@@ -601,18 +535,6 @@ class AppController extends ChangeNotifier {
 
   void setResourcePage(int page) {
     resourcePage = page.clamp(1, 14);
-    notifyListeners();
-  }
-
-  void restoreAllSnapshots() {
-    snapshots.clear();
-    showToast('恢复原始图标尚未接入');
-    notifyListeners();
-  }
-
-  void triggerBackup() {
-    lastBackup = '刚刚';
-    showToast('WebDAV 备份完成');
     notifyListeners();
   }
 

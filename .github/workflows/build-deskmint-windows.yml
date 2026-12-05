@@ -17,35 +17,95 @@ jobs:
         with:
           channel: stable
           cache: true
+      - name: Cache Rust bridge tools
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/bin/cargo-expand.exe
+            ~/.cargo/bin/flutter_rust_bridge_codegen.exe
+          key: deskmint-windows-x64-expand-1.0.129-frb-2.11.1
       - name: Set up Rust bridge tools
         shell: pwsh
         run: |
           rustup target add x86_64-pc-windows-msvc
-          cargo install --locked cargo-expand
-          cargo install --locked flutter_rust_bridge_codegen --version 2.11.1
+          if (!(Get-Command cargo-expand -ErrorAction SilentlyContinue)) {
+            cargo install --locked cargo-expand --version 1.0.129
+          }
+          if (!(Get-Command flutter_rust_bridge_codegen -ErrorAction SilentlyContinue)) {
+            $asset = "flutter_rust_bridge_codegen-x86_64-pc-windows-msvc-v2.11.1.zip"
+            $archive = Join-Path $env:RUNNER_TEMP $asset
+            Invoke-WebRequest "https://github.com/fzyzcjy/flutter_rust_bridge/releases/download/v2.11.1/$asset" -OutFile $archive
+            $expectedSha = "5a34b4ba95575b9dac075879ca0fd25bdede60d74260e23dbe75fe3d079e3460"
+            if ((Get-FileHash $archive -Algorithm SHA256).Hash -ne $expectedSha) {
+              throw "Unexpected Rust bridge code generator checksum."
+            }
+            $extract = Join-Path $env:RUNNER_TEMP "deskmint-codegen"
+            Expand-Archive -Path $archive -DestinationPath $extract -Force
+            $codegen = Get-ChildItem $extract -Filter "flutter_rust_bridge_codegen.exe" -File -Recurse | Select-Object -First 1
+            if (!$codegen) { throw "Rust bridge generator not found in the release archive." }
+            Copy-Item $codegen.FullName (Join-Path $env:USERPROFILE ".cargo/bin/flutter_rust_bridge_codegen.exe")
+          }
       - name: Generate Windows runner and build native bridge
         shell: pwsh
         run: |
           if (!(Test-Path "windows")) { flutter create --no-pub --platforms=windows . }
-          # Set the UAC level through MSVC so the embedded manifest has a single execution level.
+          # Run at the caller's privilege level so Explorer can drag files into DeskMint.
           Add-Content -Path "windows/runner/CMakeLists.txt" -Value @'
           if(MSVC)
-            target_link_options(${BINARY_NAME} PRIVATE "/MANIFESTUAC:level='requireAdministrator'")
+            target_link_options(${BINARY_NAME} PRIVATE "/MANIFESTUAC:level='asInvoker'")
           endif()
           '@
           if (Test-Path "assets/deskmint_icon.ico") { Copy-Item "assets/deskmint_icon.ico" "windows/runner/resources/app_icon.ico" -Force }
           flutter pub get
           flutter_rust_bridge_codegen generate
           cargo build --manifest-path rust/Cargo.toml --release --target x86_64-pc-windows-msvc
-      - name: Test Windows shortcut scanning through Flutter and Rust
+      - name: Test shortcut scanning, folder persistence and previews
         shell: pwsh
-        run: flutter test test/shortcut_scan_test.dart
-      - name: Build and package the Windows app
+        run: flutter test test/shortcut_scan_test.dart test/shortcut_folders_test.dart
+      - name: Build the Windows app
         shell: pwsh
         run: |
           flutter build windows --release
           $release = "build/windows/x64/runner/Release"
           Copy-Item "rust/target/x86_64-pc-windows-msvc/release/deskmint_native.dll" $release
+      - name: Smoke-test and package the Windows app
+        shell: pwsh
+        run: |
+          $release = (Resolve-Path "build/windows/x64/runner/Release").Path
+          $exe = Join-Path $release "deskmint.exe"
+          $binary = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($exe))
+          if (!$binary.Contains('level="asInvoker"') -or $binary.Contains('level="requireAdministrator"')) {
+            throw "DeskMint must run at the caller's privilege level."
+          }
+          $originalAppData = $env:LOCALAPPDATA
+          $env:LOCALAPPDATA = Join-Path $env:RUNNER_TEMP "deskmint-smoke-appdata"
+          $process = $null
+          try {
+            $process = Start-Process -FilePath $exe -WorkingDirectory $release -PassThru
+            $deadline = [DateTime]::UtcNow.AddSeconds(35)
+            do {
+              Start-Sleep -Milliseconds 500
+              $process.Refresh()
+              if ($process.HasExited) {
+                throw "DeskMint exited during startup (code $($process.ExitCode))."
+              }
+              if ($process.MainWindowHandle -ne [IntPtr]::Zero -and $process.Responding) {
+                Write-Output "DeskMint opened a responsive Windows window."
+                break
+              }
+            } while ([DateTime]::UtcNow -lt $deadline)
+            if ($process.MainWindowHandle -eq [IntPtr]::Zero -or !$process.Responding) {
+              throw "DeskMint did not open a responsive window."
+            }
+          } finally {
+            if ($process -and !$process.HasExited) {
+              if (!$process.CloseMainWindow() -or !$process.WaitForExit(4000)) {
+                $process.Kill()
+                $process.WaitForExit()
+              }
+            }
+            $env:LOCALAPPDATA = $originalAppData
+          }
           Compress-Archive -Path "$release/*" -DestinationPath "DeskMint-windows-x64.zip" -Force
       - uses: actions/upload-artifact@v4
         with:

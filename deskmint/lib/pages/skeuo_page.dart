@@ -1,3 +1,5 @@
+import 'dart:ui' show ImageFilter;
+
 import 'package:flutter/widgets.dart';
 import '../models/shortcut_item.dart';
 import '../theme/ypm_theme.dart';
@@ -5,7 +7,7 @@ import '../widgets/icon_badge.dart';
 import '../widgets/prism_card.dart';
 import '../widgets/tap.dart';
 
-/// 专属「拟物模式」页：自动匹配预填锤子图标源，强制免底板透明轮廓 + 柔和物理投影，支持一键来回切换
+/// 用 Windows 提取的图标预览不同的软投影样式。
 class SkeuoPage extends StatelessWidget {
   final AppController controller;
   const SkeuoPage({super.key, required this.controller});
@@ -14,10 +16,10 @@ class SkeuoPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = YpmThemeScope.of(context);
     final all = controller.shortcuts;
-    final matchedCount = all.where((s) => controller.isSkeuoMatched(s.id)).length;
+    final previewCount = all.where((item) => item.previewPng != null).length;
     final items = all.where((s) {
-      if (controller.skeuoFilter == '已匹配') return controller.isSkeuoMatched(s.id);
-      if (controller.skeuoFilter == '未匹配') return !controller.isSkeuoMatched(s.id);
+      if (controller.skeuoFilter == '可预览') return s.previewPng != null;
+      if (controller.skeuoFilter == '无原图') return s.previewPng == null;
       return true;
     }).toList();
 
@@ -33,7 +35,7 @@ class SkeuoPage extends StatelessWidget {
                 children: [
                   Text('拟物', style: theme.text(size: 26, weight: FontWeight.w800, letterSpacing: -0.5)),
                   const SizedBox(width: 10),
-                  Text('$matchedCount / ${all.length}', style: theme.text(size: 13.5, weight: FontWeight.w600, color: theme.faint)),
+                  Text('$previewCount / ${all.length} 可预览', style: theme.text(size: 13.5, weight: FontWeight.w600, color: theme.faint)),
                 ],
               ),
             ),
@@ -45,7 +47,7 @@ class SkeuoPage extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
               onTap: controller.toggleSkeuoMode,
               child: Text(
-                controller.skeuoModeActive ? '拟物已启用 · 切回超椭圆' : '一键启用拟物桌面',
+                controller.skeuoModeActive ? '关闭拟物预览' : '开启拟物预览',
                 style: theme.text(
                   size: 12.5,
                   weight: FontWeight.w700,
@@ -57,7 +59,6 @@ class SkeuoPage extends StatelessWidget {
         ),
         const SizedBox(height: 16),
 
-        // 极简筛选 + 投影强度与未匹配兜底一行收口
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           decoration: ShapeDecoration(
@@ -73,7 +74,7 @@ class SkeuoPage extends StatelessWidget {
               Wrap(
                 spacing: 6,
                 children: [
-                  for (final f in const ['全部', '已匹配', '未匹配'])
+                  for (final f in const ['全部', '可预览', '无原图'])
                     Tap(
                       radius: 99,
                       normalBg: controller.skeuoFilter == f ? theme.accentColor : theme.ground,
@@ -106,18 +107,6 @@ class SkeuoPage extends StatelessWidget {
                       onChanged: controller.setSkeuoShadow,
                     ),
                   ),
-                  const SizedBox(width: 14),
-                  Tap(
-                    radius: 99,
-                    normalBg: theme.raised,
-                    hoverBg: theme.hover,
-                    padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
-                    onTap: controller.toggleSkeuoFallback,
-                    child: Text(
-                      controller.skeuoFallbackGeneric ? '未匹配：通用拟物' : '未匹配：原图加投影',
-                      style: theme.text(size: 11.5, color: theme.muted),
-                    ),
-                  ),
                 ],
               ),
             ],
@@ -138,11 +127,11 @@ class SkeuoPage extends StatelessWidget {
                     width: cardW,
                     child: _SkeuoCard(
                       item: item,
-                      matched: controller.isSkeuoMatched(item.id),
-                      variantIndex: (controller.skeuoVariantIndex[item.id] ?? 0) + 1,
-                      onTap: () => controller.isSkeuoMatched(item.id)
-                          ? controller.cycleSkeuoVariant(item.id)
-                          : controller.showToast('已打开社区源为「${item.name}」搜图'),
+                      variantIndex: controller.skeuoVariant(item),
+                      shadow: controller.skeuoModeActive ? controller.skeuoShadowStrength.clamp(0.0, 45.0) / 45 : 0,
+                      onTap: item.previewPng != null && controller.skeuoModeActive
+                          ? () => controller.cycleSkeuoVariant(item)
+                          : null,
                     ),
                   ),
               ],
@@ -156,13 +145,13 @@ class SkeuoPage extends StatelessWidget {
 
 class _SkeuoCard extends StatelessWidget {
   final ShortcutItem item;
-  final bool matched;
+  final double shadow;
   final int variantIndex;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
 
   const _SkeuoCard({
     required this.item,
-    required this.matched,
+    required this.shadow,
     required this.variantIndex,
     required this.onTap,
   });
@@ -170,14 +159,42 @@ class _SkeuoCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = YpmThemeScope.of(context);
+    final png = item.previewPng;
+    final icon = png == null ? null : Image.memory(png, width: 48, height: 48, fit: BoxFit.contain);
     return PrismRimCard(
       radius: 18,
-      selected: matched,
+      selected: icon != null && shadow > 0,
       padding: const EdgeInsets.all(12),
       onTap: onTap,
       child: Row(
         children: [
-          IconBadge(item: item, size: 48),
+          if (icon == null)
+            IconBadge(item: item, size: 48)
+          else
+            Stack(
+              clipBehavior: Clip.none,
+              alignment: Alignment.center,
+              children: [
+                if (shadow > 0)
+                  Transform.translate(
+                    offset: Offset(0, 2 + variantIndex * 2),
+                    child: ImageFiltered(
+                      imageFilter: ImageFilter.blur(
+                        sigmaX: 2 + shadow * (3 + variantIndex),
+                        sigmaY: 2 + shadow * (3 + variantIndex),
+                      ),
+                      child: ColorFiltered(
+                        colorFilter: ColorFilter.mode(
+                          const Color(0xFF000000).withValues(alpha: 0.7 * shadow),
+                          BlendMode.srcIn,
+                        ),
+                        child: icon,
+                      ),
+                    ),
+                  ),
+                icon,
+              ],
+            ),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
@@ -191,11 +208,11 @@ class _SkeuoCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  matched ? '变体 $variantIndex / 3' : '自动投影兜底',
+                  icon == null ? '无原始图标' : shadow > 0 ? '投影变体 ${variantIndex + 1} / 3' : '原始图标',
                   style: theme.text(
                     size: 11.5,
                     weight: FontWeight.w500,
-                    color: matched ? theme.accentColor : theme.faint,
+                    color: icon != null && shadow > 0 ? theme.accentColor : theme.faint,
                   ),
                 ),
               ],

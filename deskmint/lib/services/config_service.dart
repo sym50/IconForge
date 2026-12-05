@@ -16,12 +16,17 @@ class DeskMintConfigService {
   }
 
   /// 启动时同步读取本地配置并恢复到 AppController
-  static void loadInto(AppController controller) {
+  static void loadInto(AppController controller, {File? source}) {
     try {
-      final file = configFile;
+      final file = source ?? configFile;
       if (!file.existsSync()) return;
       final decoded = jsonDecode(file.readAsStringSync());
       if (decoded is! Map<String, dynamic>) return;
+
+      final storedFolders = decoded['shortcutFolders'];
+      if (storedFolders is List) {
+        controller.restoreShortcutFolders(storedFolders.whereType<String>());
+      }
 
       final pName = decoded['palette'] as String?;
       if (pName != null) {
@@ -61,7 +66,7 @@ class DeskMintConfigService {
       if (decoded['softShadowEnabled'] is bool) controller.softShadowEnabled = decoded['softShadowEnabled'] as bool;
       if (decoded['skeuoModeActive'] is bool) controller.skeuoModeActive = decoded['skeuoModeActive'] as bool;
       if (decoded['skeuoShadowStrength'] is num) {
-        controller.skeuoShadowStrength = (decoded['skeuoShadowStrength'] as num).toDouble();
+        controller.skeuoShadowStrength = (decoded['skeuoShadowStrength'] as num).clamp(0.0, 45.0).toDouble();
       }
       if (decoded['communitySourceUrl'] is String && (decoded['communitySourceUrl'] as String).isNotEmpty) {
         controller.communitySourceUrl = decoded['communitySourceUrl'] as String;
@@ -96,14 +101,15 @@ class DeskMintConfigService {
     _saveDebounce = Timer(const Duration(milliseconds: 300), () => saveNow(controller));
   }
 
-  void saveNow(AppController controller) {
+  static void saveNow(AppController controller, {File? destination}) {
     try {
-      final file = configFile;
+      final file = destination ?? configFile;
       if (!file.parent.existsSync()) {
         file.parent.createSync(recursive: true);
       }
       final payload = <String, dynamic>{
         'palette': controller.palette.name,
+        'shortcutFolders': controller.shortcutFolders,
         'accent': controller.accent.name,
         'petStyle': controller.petStyle.name,
         'activeCustomPetId': LocalPetGifLoader.activeCustomPetId,
@@ -136,7 +142,7 @@ class DeskMintConfigService {
     } catch (_) {}
   }
 
-  /// 真实生效的 Windows 资源管理器右键菜单「用 DeskMint 换图标」开关（写入 HKCU，免提权）
+  /// 真实生效的 Windows 资源管理器右键菜单「在 DeskMint 中打开」开关（写入 HKCU，免提权）
   static Future<void> applyExplorerContextMenu(bool enabled) async {
     if (!Platform.isWindows) return;
     final exe = Platform.resolvedExecutable;
@@ -147,12 +153,21 @@ class DeskMintConfigService {
     for (final key in keys) {
       if (enabled) {
         final arg = key.contains('Background') ? '%V' : '%1';
-        await Process.run('reg', ['add', key, '/ve', '/d', '用 DeskMint 换图标', '/f']);
-        await Process.run('reg', ['add', key, '/v', 'Icon', '/d', '$exe,0', '/f']);
-        await Process.run('reg', ['add', '$key\\command', '/ve', '/d', '"$exe" --folder-icon "$arg"', '/f']);
+        await _runRegistry(['add', key, '/ve', '/d', '在 DeskMint 中打开', '/f']);
+        await _runRegistry(['add', key, '/v', 'Icon', '/d', '$exe,0', '/f']);
+        await _runRegistry(['add', '$key\\command', '/ve', '/d', '"$exe" --folder-icon "$arg"', '/f']);
       } else {
-        await Process.run('reg', ['delete', key, '/f']);
+        // Deleting an already absent key should also succeed when retrying.
+        final existing = await Process.run('reg.exe', ['query', key]);
+        if (existing.exitCode == 0) await _runRegistry(['delete', key, '/f']);
       }
+    }
+  }
+
+  static Future<void> _runRegistry(List<String> arguments) async {
+    final result = await Process.run('reg.exe', arguments);
+    if (result.exitCode != 0) {
+      throw ProcessException('reg.exe', arguments, result.stderr.toString(), result.exitCode);
     }
   }
 
