@@ -28,7 +28,7 @@ class FloatingDock extends StatelessWidget {
           ),
           child: Row(
             children: [
-              if (!controller.batchMode) ...[
+              if (!controller.batchMode && sel != null) ...[
                 IconBadge(item: sel, size: 38),
                 const SizedBox(width: 12),
               ],
@@ -36,7 +36,7 @@ class FloatingDock extends StatelessWidget {
                 child: Text(
                   controller.batchMode
                       ? '已选 ${controller.batchSelectedIds.length} 项'
-                      : sel.name,
+                      : sel?.name ?? '',
                   style: theme.text(size: 13.5, weight: FontWeight.w600),
                 ),
               ),
@@ -49,13 +49,12 @@ class FloatingDock extends StatelessWidget {
                   if (controller.batchMode) {
                     controller.applyBatchPreset(AppController.presets[1]);
                   } else {
-                    controller.updateSelected();
                     controller.closeEditor();
-                    controller.showToast('已应用并自动刷新桌面');
+                    controller.showToast('当前构建仅支持预览，写入 Windows 图标尚未接入');
                   }
                 },
                 child: Text(
-                  controller.batchMode ? '✓ 批量套用风格' : '✓ 应用',
+                  controller.batchMode ? '✓ 批量套用风格' : '完成预览',
                   style: theme.text(size: 12.5, weight: FontWeight.w700, color: theme.accentInk),
                 ),
               ),

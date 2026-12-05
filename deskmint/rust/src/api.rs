@@ -1,19 +1,9 @@
-//! flutter_rust_bridge v2 接口骨架
+//! 尚未接入 Rust crate 的写入与守护接口原型。
+//! 实际快捷方式扫描接口位于 shortcut_scan.rs。
 //! 覆盖核心图标工坊 + 任务栏无感热刷新 + 文件夹图标与右键菜单 + 桌面布局快照 + 升级守护。
 
 use anyhow::Result;
 use std::path::Path;
-
-pub struct ShortcutDto {
-    pub id: String,
-    pub name: String,
-    pub folder: String,
-    pub lnk_path: String,
-    pub is_customized: bool,
-    pub is_broken: bool,
-    pub dominant_hex: u32,
-    pub preview_png: Vec<u8>,
-}
 
 pub struct StudioParamsDto {
     pub bg_start_hex: u32,
@@ -33,11 +23,6 @@ pub struct GuardStatusDto {
     pub auto_restore: bool,
     pub auto_hot_refresh_taskbar: bool,
     pub explorer_context_menu: bool,
-}
-
-pub async fn scan_shortcuts(folders: Vec<String>) -> Result<Vec<ShortcutDto>> {
-    let _ = folders;
-    Ok(vec![])
 }
 
 pub async fn export_and_apply(lnk_path: String, params: StudioParamsDto, hot_refresh_taskbar: bool) -> Result<()> {

@@ -70,6 +70,17 @@ class _LibraryPageState extends State<LibraryPage> {
                   radius: 99,
                   normalBg: theme.raised,
                   hoverBg: theme.hover,
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  onTap: () {
+                    if (!ctrl.shortcutLoading) ctrl.refreshShortcuts();
+                  },
+                  child: Text('刷新', style: theme.text(size: 12)),
+                ),
+                const SizedBox(width: 8),
+                Tap(
+                  radius: 99,
+                  normalBg: theme.raised,
+                  hoverBg: theme.hover,
                   borderColor: theme.line,
                   padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                   onTap: ctrl.importLocalIconPack,
@@ -148,6 +159,18 @@ class _LibraryPageState extends State<LibraryPage> {
           ],
         ),
         const SizedBox(height: 16),
+        if (ctrl.shortcutLoading || ctrl.shortcutScanFailed || items.isEmpty)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Text(
+              ctrl.shortcutLoading
+                  ? '正在扫描 Windows 快捷方式…'
+                  : ctrl.shortcutScanFailed
+                      ? '扫描失败，点「刷新」重试'
+                      : '没有符合条件的快捷方式',
+              style: theme.text(size: 13, color: theme.muted),
+            ),
+          ),
         LayoutBuilder(
           builder: (context, constraints) {
             final cols = (constraints.maxWidth / 210).floor().clamp(1, 4);
@@ -187,7 +210,7 @@ class _LibraryPageState extends State<LibraryPage> {
                                   style: theme.text(size: 13.5, weight: FontWeight.w600),
                                 ),
                                 const SizedBox(height: 3),
-                                Text(item.folder, style: theme.text(size: 11.5, color: theme.faint)),
+                                Text(item.status == ShortcutStatus.broken ? '${item.folder} · 已失效' : item.folder, style: theme.text(size: 11.5, color: theme.faint)),
                               ],
                             ),
                           ),

@@ -14,6 +14,7 @@ class IconBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final preview = item.previewPng;
     final rad = item.angle * math.pi / 180.0;
     final alignStart = Alignment(-math.cos(rad), -math.sin(rad));
     final alignEnd = Alignment(math.cos(rad), math.sin(rad));
@@ -45,9 +46,9 @@ class IconBadge extends StatelessWidget {
         child: SizedBox(
           width: size * (item.scale / 100.0) * 0.56,
           height: size * (item.scale / 100.0) * 0.56,
-          child: CustomPaint(
-            painter: _GlyphPainter(item.glyph, fg),
-          ),
+          child: preview != null
+              ? Image.memory(preview, fit: BoxFit.contain, gaplessPlayback: true)
+              : CustomPaint(painter: _GlyphPainter(item.glyph, fg)),
         ),
       ),
     );

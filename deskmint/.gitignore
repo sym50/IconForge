@@ -1,0 +1,8 @@
+/.dart_tool/
+/build/
+/windows/
+/rust/target/
+/rust/src/frb_generated.rs
+/lib/src/rust/
+/.flutter-plugins-dependencies
+/.metadata

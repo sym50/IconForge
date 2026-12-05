@@ -77,7 +77,9 @@ class _DeskMintAppState extends State<DeskMintApp> {
     LocalPetGifLoader.libraryVersion.addListener(_onStateChanged);
     _tray = DeskMintTrayService(_controller);
     _tray.init();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _controller.warmUpInBackground());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _controller.refreshShortcuts();
+    });
   }
 
   void _onStateChanged() {

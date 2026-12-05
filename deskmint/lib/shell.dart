@@ -24,7 +24,7 @@ class DeskMintShell extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = YpmThemeScope.of(context);
-    final ambientColor = controller.selected.bgStart;
+    final ambientColor = controller.selected?.bgStart ?? theme.accentColor;
     final pageKey = ValueKey('${controller.activePage.name}-${controller.editingId ?? ''}');
 
     return CallbackShortcuts(

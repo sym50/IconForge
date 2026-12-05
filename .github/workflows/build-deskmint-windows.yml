@@ -16,7 +16,14 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
-      - name: Generate Windows runner, enable UAC requireAdministrator & build Release EXE
+          cache: true
+      - name: Set up Rust bridge tools
+        shell: pwsh
+        run: |
+          rustup target add x86_64-pc-windows-msvc
+          cargo install --locked cargo-expand
+          cargo install --locked flutter_rust_bridge_codegen --version 2.11.1
+      - name: Generate Windows runner and build native bridge
         shell: pwsh
         run: |
           if (!(Test-Path "windows")) { flutter create --no-pub --platforms=windows . }
@@ -28,8 +35,18 @@ jobs:
           '@
           if (Test-Path "assets/deskmint_icon.ico") { Copy-Item "assets/deskmint_icon.ico" "windows/runner/resources/app_icon.ico" -Force }
           flutter pub get
+          flutter_rust_bridge_codegen generate
+          cargo build --manifest-path rust/Cargo.toml --release --target x86_64-pc-windows-msvc
+      - name: Test Windows shortcut scanning through Flutter and Rust
+        shell: pwsh
+        run: flutter test test/shortcut_scan_test.dart
+      - name: Build and package the Windows app
+        shell: pwsh
+        run: |
           flutter build windows --release
-          Compress-Archive -Path "build/windows/x64/runner/Release/*" -DestinationPath "DeskMint-windows-x64.zip" -Force
+          $release = "build/windows/x64/runner/Release"
+          Copy-Item "rust/target/x86_64-pc-windows-msvc/release/deskmint_native.dll" $release
+          Compress-Archive -Path "$release/*" -DestinationPath "DeskMint-windows-x64.zip" -Force
       - uses: actions/upload-artifact@v4
         with:
           name: DeskMint-windows-x64

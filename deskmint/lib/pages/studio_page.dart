@@ -12,6 +12,7 @@ class StudioPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = YpmThemeScope.of(context);
     final sel = controller.selected;
+    if (sel == null) return const SizedBox.shrink();
     const sources = ['社区源', 'iTunes', '本地图片', '提取 EXE'];
 
     return ListView(

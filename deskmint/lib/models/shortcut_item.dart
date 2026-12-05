@@ -1,8 +1,13 @@
-import '../services/config_service.dart';
-import '../widgets/pixel_pet.dart';
-import '../utils/search_matcher.dart';
+import 'dart:typed_data';
+
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter/widgets.dart';
+
+import '../services/config_service.dart';
+import '../services/shortcut_library.dart';
 import '../theme/ypm_theme.dart';
+import '../utils/search_matcher.dart';
+import '../widgets/pixel_pet.dart';
 
 enum ShortcutStatus { custom, systemDefault, broken }
 
@@ -30,6 +35,8 @@ class ShortcutItem {
   final String id;
   final String name;
   final String folder;
+  final String? shortcutPath;
+  final Uint8List? previewPng;
   ShortcutStatus status;
   IconGlyph glyph;
   Color bgStart;
@@ -42,6 +49,8 @@ class ShortcutItem {
     required this.id,
     required this.name,
     required this.folder,
+    this.shortcutPath,
+    this.previewPng,
     required this.status,
     required this.glyph,
     required this.bgStart,
@@ -123,7 +132,6 @@ class AppController extends ChangeNotifier {
   bool skeuoFallbackGeneric = false;
   String skeuoFilter = '全部';
   final Map<String, int> skeuoVariantIndex = {'vscode': 0, 'edge': 0, 'clash': 1, 'ypm': 0, 'notion': 0, 'steam': 0};
-  bool warmedUp = false;
   static const defaultCommunitySourceUrl = 'https://raw.githubusercontent.com/RANH-F/Smartisan-original-launcher/main/icons';
   String communitySourceUrl = defaultCommunitySourceUrl;
 
@@ -148,17 +156,12 @@ class AppController extends ChangeNotifier {
     StudioPreset(name: '暖白留白', bgStart: Color(0xFFF8FAFC), bgEnd: Color(0xFFE2E8F0), radius: 22),
   ];
 
-  final List<ShortcutItem> shortcuts = [
-    ShortcutItem(id: 'vscode', name: 'VS Code', folder: '桌面', status: ShortcutStatus.custom, glyph: IconGlyph.code, bgStart: const Color(0xFF3B82F6), bgEnd: const Color(0xFF1D4ED8)),
-    ShortcutItem(id: 'edge', name: 'Edge', folder: '任务栏', status: ShortcutStatus.custom, glyph: IconGlyph.spark, bgStart: const Color(0xFF0EA5E9), bgEnd: const Color(0xFF0369A1), radius: 26),
-    ShortcutItem(id: 'clash', name: 'Clash Verge', folder: '桌面', status: ShortcutStatus.custom, glyph: IconGlyph.shield, bgStart: const Color(0xFF10B981), bgEnd: const Color(0xFF059669), radius: 26),
-    ShortcutItem(id: 'ypm', name: 'YesPlayMusic', folder: '桌面', status: ShortcutStatus.custom, glyph: IconGlyph.music, bgStart: const Color(0xFF9333EA), bgEnd: const Color(0xFFEC4899), radius: 28),
-    ShortcutItem(id: 'terminal', name: 'Terminal', folder: '开始菜单', status: ShortcutStatus.custom, glyph: IconGlyph.terminal, bgStart: const Color(0xFF27272A), bgEnd: const Color(0xFF09090B), radius: 22),
-    ShortcutItem(id: 'notion', name: 'Notion', folder: '桌面', status: ShortcutStatus.systemDefault, glyph: IconGlyph.doc, bgStart: const Color(0xFFF4F4F5), bgEnd: const Color(0xFFD4D4D8)),
-    ShortcutItem(id: 'steam', name: 'Steam', folder: '开始菜单', status: ShortcutStatus.systemDefault, glyph: IconGlyph.bolt, bgStart: const Color(0xFF1E3A8A), bgEnd: const Color(0xFF0F172A), radius: 26),
-    ShortcutItem(id: 'obsidian', name: 'Obsidian', folder: '桌面', status: ShortcutStatus.custom, glyph: IconGlyph.spark, bgStart: const Color(0xFF8B5CF6), bgEnd: const Color(0xFF4C1D95), radius: 28),
-    ShortcutItem(id: 'proj_dir', name: '工作项目（文件夹）', folder: '文件夹', status: ShortcutStatus.custom, glyph: IconGlyph.folder, bgStart: const Color(0xFF10B981), bgEnd: const Color(0xFF0F766E), radius: 24),
-  ];
+  final List<ShortcutItem> shortcuts = [];
+  final Set<String> _shortcutFolders = {};
+  bool shortcutLoading = true;
+  bool shortcutScanFailed = false;
+  int _scanRevision = 0;
+  bool _disposed = false;
 
   final List<SnapshotRecord> snapshots = [
     const SnapshotRecord(id: 'vscode', name: 'VS Code', date: '12-05 20:15'),
@@ -184,8 +187,70 @@ class AppController extends ChangeNotifier {
         scene: reduceMotion ? VisualScenePreset.silentEco : VisualScenePreset.fullVisuals,
       );
 
-  ShortcutItem get selected =>
-      shortcuts.firstWhere((e) => e.id == (editingId ?? shortcuts.first.id), orElse: () => shortcuts.first);
+  ShortcutItem? get selected {
+    final id = editingId;
+    if (id == null) return shortcuts.firstOrNull;
+    return shortcuts.where((item) => item.id == id).firstOrNull;
+  }
+
+  Future<void> refreshShortcuts() async {
+    final revision = ++_scanRevision;
+    shortcutLoading = true;
+    shortcutScanFailed = false;
+    notifyListeners();
+
+    try {
+      final results = await ShortcutLibrary.scan(_shortcutFolders.toList());
+      if (_disposed || revision != _scanRevision) return;
+
+      final previous = {for (final item in shortcuts) item.id: item};
+      shortcuts.removeWhere((item) => item.shortcutPath != null);
+      for (final entry in results) {
+        final id = '${entry.folder}:${entry.lnkPath.toLowerCase()}';
+        final item = ShortcutItem(
+          id: id,
+          name: entry.name,
+          folder: entry.folder,
+          shortcutPath: entry.lnkPath,
+          previewPng: entry.previewPng.isEmpty ? null : entry.previewPng,
+          status: entry.isBroken
+              ? ShortcutStatus.broken
+              : entry.isCustomized
+                  ? ShortcutStatus.custom
+                  : ShortcutStatus.systemDefault,
+          glyph: IconGlyph.doc,
+          bgStart: const Color(0xFF34343E),
+          bgEnd: const Color(0xFF23232C),
+        );
+        final oldItem = previous[id];
+        if (oldItem != null) item.restoreState(oldItem.snapshotState());
+        shortcuts.add(item);
+      }
+
+      final ids = shortcuts.map((item) => item.id).toSet();
+      batchSelectedIds.retainAll(ids);
+      if (editingId != null && !ids.contains(editingId)) {
+        editingId = null;
+        undoStack.clear();
+        redoStack.clear();
+      }
+    } catch (error) {
+      if (_disposed || revision != _scanRevision) return;
+      debugPrint('DeskMint shortcut scan: $error');
+      shortcutScanFailed = true;
+    } finally {
+      if (!_disposed && revision == _scanRevision) {
+        shortcutLoading = false;
+        notifyListeners();
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
 
   List<ShortcutItem> get filteredShortcuts => shortcuts.where((item) {
         final matchFolder = folderFilter == '全部' || item.folder == folderFilter;
@@ -198,6 +263,8 @@ class AppController extends ChangeNotifier {
     activePage = page;
     if (page != NavPage.library) {
       editingId = null;
+      undoStack.clear();
+      redoStack.clear();
       batchMode = false;
       batchSelectedIds.clear();
     }
@@ -213,6 +280,8 @@ class AppController extends ChangeNotifier {
 
   void closeEditor() {
     editingId = null;
+    undoStack.clear();
+    redoStack.clear();
     notifyListeners();
   }
 
@@ -272,14 +341,6 @@ class AppController extends ChangeNotifier {
 
   void toggleAutoRestore() {
     autoRestoreOnUpgrade = !autoRestoreOnUpgrade;
-    notifyListeners();
-  }
-
-  /// 首屏渲染完成后在后台延后预热图标缓存与社区源索引，保证冷启动秒开
-  Future<void> warmUpInBackground() async {
-    if (warmedUp) return;
-    await Future.delayed(const Duration(milliseconds: 220));
-    warmedUp = true;
     notifyListeners();
   }
 
@@ -380,7 +441,8 @@ class AppController extends ChangeNotifier {
   void addDroppedFolder(String folderPath) {
     final clean = folderPath.replaceAll(RegExp(r'[/\\]+$'), '');
     final name = clean.split(RegExp(r'[/\\]')).last;
-    final id = 'folder_${DateTime.now().millisecondsSinceEpoch}';
+    final id = 'folder:${folderPath.toLowerCase()}';
+    shortcuts.removeWhere((item) => item.id == id);
     shortcuts.insert(
       0,
       ShortcutItem(
@@ -395,9 +457,9 @@ class AppController extends ChangeNotifier {
       ),
     );
     folderFilter = '全部';
-    editingId = id;
-    showToast('已导入文件夹「$name」，应用后自动写入 desktop.ini');
-    notifyListeners();
+    openEditor(id);
+    showToast('已添加文件夹「$name」');
+    if (_shortcutFolders.add(folderPath)) refreshShortcuts();
   }
 
   void toggleFollowSystemThemeIcons() {
@@ -407,10 +469,7 @@ class AppController extends ChangeNotifier {
   }
 
   void importLocalIconPack() {
-    for (final item in shortcuts) {
-      item.status = ShortcutStatus.custom;
-    }
-    showToast('已按名称双层匹配本地图标包（支持 SVG/PNG/ICO）并自动刷新');
+    showToast('本地图标包导入尚未接入');
     notifyListeners();
   }
 
@@ -425,11 +484,7 @@ class AppController extends ChangeNotifier {
   }
 
   void applyDroppedIcon(String id, String filePath) {
-    final item = shortcuts.firstWhere((e) => e.id == id, orElse: () => shortcuts.first);
-    item.status = ShortcutStatus.custom;
-    final name = filePath.split(RegExp(r'[/\\]')).last;
-    showToast('已将「$name」直接应用到 ${item.name} 并自动刷新桌面');
-    notifyListeners();
+    showToast('拖入图片换图标尚未接入');
   }
 
   void toggleBatchMode() {
@@ -448,46 +503,53 @@ class AppController extends ChangeNotifier {
   }
 
   void applyBatchPreset(StudioPreset p) {
-    final targets = batchSelectedIds.isEmpty ? {selected.id} : batchSelectedIds;
+    if (batchSelectedIds.isEmpty) {
+      showToast('请先选择要套用风格的项目');
+      return;
+    }
+    final targets = batchSelectedIds;
     for (final item in shortcuts) {
       if (targets.contains(item.id)) {
         item
           ..bgStart = p.bgStart
           ..bgEnd = p.bgEnd
-          ..radius = p.radius
-          ..status = ShortcutStatus.custom;
+          ..radius = p.radius;
       }
     }
-    showToast('已批量统一 ${targets.length} 个图标并自动刷新');
+    showToast('已更新 ${targets.length} 个项目的预览');
     batchMode = false;
     batchSelectedIds.clear();
     notifyListeners();
   }
 
   void pushUndo() {
-    undoStack.add(selected.snapshotState());
+    final item = selected;
+    if (item == null) return;
+    undoStack.add(item.snapshotState());
     if (undoStack.length > 20) undoStack.removeAt(0);
     redoStack.clear();
   }
 
   void applyPreset(StudioPreset p) {
+    final item = selected;
+    if (item == null) return;
     pushUndo();
-    selected
+    item
       ..bgStart = p.bgStart
       ..bgEnd = p.bgEnd
       ..radius = p.radius
-      ..scale = selected.scale > 78 ? 72 : selected.scale
-      ..status = ShortcutStatus.custom;
+      ..scale = item.scale > 78 ? 72 : item.scale;
     notifyListeners();
   }
 
   void applyWallpaperPalette() {
+    final item = selected;
+    if (item == null) return;
     pushUndo();
-    selected
+    item
       ..bgStart = const Color(0xFF14B8A6)
       ..bgEnd = const Color(0xFF0F766E)
-      ..radius = 26
-      ..status = ShortcutStatus.custom;
+      ..radius = 26;
     showToast('已同步当前壁纸主色');
     notifyListeners();
   }
@@ -500,27 +562,30 @@ class AppController extends ChangeNotifier {
     IconGlyph? glyph,
     bool recordUndo = false,
   }) {
+    final item = selected;
+    if (item == null) return;
     if (recordUndo) pushUndo();
-    if (bgStart != null) selected.bgStart = bgStart;
-    if (bgEnd != null) selected.bgEnd = bgEnd;
-    if (radius != null) selected.radius = radius;
-    if (scale != null) selected.scale = scale;
-    if (glyph != null) selected.glyph = glyph;
-    selected.status = ShortcutStatus.custom;
+    if (bgStart != null) item.bgStart = bgStart;
+    if (bgEnd != null) item.bgEnd = bgEnd;
+    if (radius != null) item.radius = radius;
+    if (scale != null) item.scale = scale;
+    if (glyph != null) item.glyph = glyph;
     notifyListeners();
   }
 
   void undo() {
-    if (undoStack.isEmpty) return;
-    redoStack.add(selected.snapshotState());
-    selected.restoreState(undoStack.removeLast());
+    final item = selected;
+    if (item == null || undoStack.isEmpty) return;
+    redoStack.add(item.snapshotState());
+    item.restoreState(undoStack.removeLast());
     notifyListeners();
   }
 
   void redo() {
-    if (redoStack.isEmpty) return;
-    undoStack.add(selected.snapshotState());
-    selected.restoreState(redoStack.removeLast());
+    final item = selected;
+    if (item == null || redoStack.isEmpty) return;
+    undoStack.add(item.snapshotState());
+    item.restoreState(redoStack.removeLast());
     notifyListeners();
   }
 
@@ -540,11 +605,8 @@ class AppController extends ChangeNotifier {
   }
 
   void restoreAllSnapshots() {
-    for (final s in shortcuts) {
-      s.status = ShortcutStatus.systemDefault;
-    }
     snapshots.clear();
-    showToast('已无痕还原全部原始图标');
+    showToast('恢复原始图标尚未接入');
     notifyListeners();
   }
 
@@ -558,7 +620,7 @@ class AppController extends ChangeNotifier {
     toastMessage = msg;
     notifyListeners();
     Future.delayed(const Duration(seconds: 2), () {
-      if (toastMessage == msg) {
+      if (!_disposed && toastMessage == msg) {
         toastMessage = null;
         notifyListeners();
       }

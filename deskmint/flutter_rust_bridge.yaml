@@ -1,0 +1,7 @@
+rust_input: crate::shortcut_scan
+rust_root: rust/
+dart_output: lib/src/rust/
+web: false
+add_mod_to_lib: false
+dart_fix: false
+stop_on_error: true

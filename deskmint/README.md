@@ -4,15 +4,25 @@
 
 ## 快速运行（Windows）
 
+在仓库的 `deskmint/` 目录执行。需要 Flutter、Rust（MSVC 工具链）和 Visual Studio C++ 桌面开发工具。
+
 1. 解压本目录后，在根目录补全 Windows 原生 Runner 文件：
    ```bash
    flutter create --platforms=windows .
    ```
-2. 拉取依赖并运行：
-   ```bash
+2. 拉取依赖、生成桥接代码并编译 DLL：
+   ```powershell
    flutter pub get
+   cargo install --locked cargo-expand
+   cargo install --locked flutter_rust_bridge_codegen --version 2.11.1
+   flutter_rust_bridge_codegen generate
+   cargo build --manifest-path rust/Cargo.toml --release
    flutter run -d windows
    ```
+
+图标库启动时扫描个人与公共桌面、开始菜单和任务栏已固定的 `.lnk`。拖入文件夹后，也会列出该目录顶层的快捷方式。扫描仅读取数据和图标预览。编辑器写回、快照还原和守护功能仍待接入原生实现。
+
+GitHub Actions 会在 Windows 上用真实 `.lnk` 测试桥接，并把 `deskmint_native.dll` 和 `deskmint.exe` 一同打包。
 
 ## 已包含内容
 
@@ -21,4 +31,4 @@
 - **动态图标主色氛围光 (`lib/shell.dart`)**：选中或编辑快捷方式时，窗口背景自动按图标主色平滑过渡。
 - **无边框 Windows 11 标题栏 (`lib/widgets/titlebar.dart`)** + **左侧极简 Navigation Rail** + **底部悬浮胶囊 Dock (`lib/widgets/floating_dock.dart`)**。
 - **完整页面骨架**：图标库 (`library_page.dart`)、图标工坊含撤销/重做与 16/32/48 预览 (`studio_page.dart`)、EXE/DLL 分页资源弹窗 (`resource_modal.dart`)、一键恢复 / WebDAV 云备份 / 外观设置 (`other_pages.dart`)。
-- **Rust FFI 桥接骨架 (`rust/src/api.rs`)**：预留了接入你现有 `lnk.rs` / `resources.rs` / `pipeline.rs` / `mask.rs` / `ico.rs` / `webdav.rs` 的接口签名，可直接配合 `flutter_rust_bridge` v2 生成绑定。
+- **Rust FFI**：`rust/src/shortcut_scan.rs` 通过 `flutter_rust_bridge` v2 调用原仓库的 `src/lnk.rs`，读取快捷方式并提取图标。其余接口原型保留在 `rust/src/api.rs`。
