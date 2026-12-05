@@ -366,15 +366,15 @@ class AppController extends ChangeNotifier {
   String? _registerShortcutFolder(String path) {
     final folder = Directory(path);
     if (!folder.isAbsolute) return null;
-    final key = folder.uri.normalizePath().toFilePath()
-        .replaceFirst(RegExp(r'[/\]+$'), '')
+    final normalized = folder.uri.normalizePath();
+    final key = normalized.toFilePath()
+        .replaceAll(String.fromCharCode(92), '/')
+        .replaceFirst(RegExp(r'/+$'), '')
         .toLowerCase();
     final id = 'folder:$key';
     if (_shortcutFolders.containsKey(id)) return id;
     _shortcutFolders[id] = folder.path;
-    final name = key.isEmpty
-        ? folder.path
-        : folder.path.replaceFirst(RegExp(r'[/\]+$'), '').split(RegExp(r'[/\]')).last;
+    final name = normalized.pathSegments.where((part) => part.isNotEmpty).lastOrNull ?? folder.path;
     shortcuts.insert(
       0,
       ShortcutItem(

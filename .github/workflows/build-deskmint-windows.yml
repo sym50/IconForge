@@ -17,8 +17,9 @@ jobs:
         with:
           channel: stable
           cache: true
-      - name: Cache Rust bridge tools
-        uses: actions/cache@v4
+      - name: Restore cached Rust bridge tools
+        id: rust-bridge-cache
+        uses: actions/cache/restore@v4
         with:
           path: |
             ~/.cargo/bin/cargo-expand.exe
@@ -45,6 +46,14 @@ jobs:
             if (!$codegen) { throw "Rust bridge generator not found in the release archive." }
             Copy-Item $codegen.FullName (Join-Path $env:USERPROFILE ".cargo/bin/flutter_rust_bridge_codegen.exe")
           }
+      - name: Save Rust bridge tools to cache
+        if: steps.rust-bridge-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.cargo/bin/cargo-expand.exe
+            ~/.cargo/bin/flutter_rust_bridge_codegen.exe
+          key: ${{ steps.rust-bridge-cache.outputs.cache-primary-key }}
       - name: Generate Windows runner and build native bridge
         shell: pwsh
         run: |
