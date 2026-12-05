@@ -1,0 +1,42 @@
+name: Build DeskMint Windows EXE
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ deskmint-flutter ]
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: deskmint
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - name: Generate Windows runner, enable UAC requireAdministrator & build Release EXE
+        shell: pwsh
+        run: |
+          if (!(Test-Path "windows")) { flutter create --no-pub --platforms=windows . }
+          $manifest = "windows/runner/runner.exe.manifest"
+          if (Test-Path $manifest) {
+            $xml = Get-Content $manifest -Raw
+            if ($xml -match 'requestedExecutionLevel') {
+              $xml = $xml -replace 'level="asInvoker"', 'level="requireAdministrator"'
+            } else {
+              $trust = '<trustInfo xmlns="urn:schemas-microsoft-com:asm.v3"><security><requestedPrivileges><requestedExecutionLevel level="requireAdministrator" uiAccess="false"/></requestedPrivileges></security></trustInfo></assembly>'
+              $xml = $xml -replace '</assembly>', $trust
+            }
+            Set-Content -Path $manifest -Value $xml -Encoding UTF8
+          }
+          if (Test-Path "assets/deskmint_icon.ico") { Copy-Item "assets/deskmint_icon.ico" "windows/runner/resources/app_icon.ico" -Force }
+          flutter pub get
+          flutter build windows --release
+          Compress-Archive -Path "build/windows/x64/runner/Release/*" -DestinationPath "DeskMint-windows-x64.zip" -Force
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DeskMint-windows-x64
+          path: deskmint/DeskMint-windows-x64.zip
+          if-no-files-found: error
