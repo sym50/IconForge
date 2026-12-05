@@ -20,17 +20,12 @@ jobs:
         shell: pwsh
         run: |
           if (!(Test-Path "windows")) { flutter create --no-pub --platforms=windows . }
-          $manifest = "windows/runner/runner.exe.manifest"
-          if (Test-Path $manifest) {
-            $xml = Get-Content $manifest -Raw
-            if ($xml -match 'requestedExecutionLevel') {
-              $xml = $xml -replace 'level="asInvoker"', 'level="requireAdministrator"'
-            } else {
-              $trust = '<trustInfo xmlns="urn:schemas-microsoft-com:asm.v3"><security><requestedPrivileges><requestedExecutionLevel level="requireAdministrator" uiAccess="false"/></requestedPrivileges></security></trustInfo></assembly>'
-              $xml = $xml -replace '</assembly>', $trust
-            }
-            Set-Content -Path $manifest -Value $xml -Encoding UTF8
-          }
+          # Set the UAC level through MSVC so the embedded manifest has a single execution level.
+          Add-Content -Path "windows/runner/CMakeLists.txt" -Value @'
+          if(MSVC)
+            target_link_options(${BINARY_NAME} PRIVATE "/MANIFESTUAC:level='requireAdministrator'")
+          endif()
+          '@
           if (Test-Path "assets/deskmint_icon.ico") { Copy-Item "assets/deskmint_icon.ico" "windows/runner/resources/app_icon.ico" -Force }
           flutter pub get
           flutter build windows --release
