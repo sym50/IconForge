@@ -125,10 +125,10 @@ class ITunesSearch {
   }
 
   static Future<Uint8List> _download(Uri uri) async {
-    const timeout = Duration(seconds: 8);
+    const timeout = Duration(seconds: 18);
     const maxBytes = 5 * 1024 * 1024;
     final client = HttpClient()
-      ..connectionTimeout = timeout
+      ..connectionTimeout = const Duration(seconds: 10)
       ..findProxy = HttpClient.findProxyFromEnvironment
       ..userAgent = 'DeskMint/2 iTunes artwork search';
     try {
