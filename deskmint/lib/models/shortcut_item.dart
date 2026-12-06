@@ -8,7 +8,6 @@ import '../services/config_service.dart';
 import '../services/shortcut_library.dart';
 import '../theme/ypm_theme.dart';
 import '../utils/search_matcher.dart';
-import '../widgets/pixel_pet.dart';
 
 enum ShortcutStatus { custom, systemDefault, broken }
 
@@ -38,6 +37,7 @@ class ShortcutItem {
   final String folder;
   final String? shortcutPath;
   final Uint8List? previewPng;
+  Uint8List? artworkBytes;
   ShortcutStatus status;
   IconGlyph glyph;
   Color bgStart;
@@ -63,6 +63,7 @@ class ShortcutItem {
 
   Map<String, dynamic> snapshotState() => {
         'glyph': glyph,
+        'artworkBytes': artworkBytes,
         'bgStart': bgStart,
         'bgEnd': bgEnd,
         'radius': radius,
@@ -71,6 +72,7 @@ class ShortcutItem {
 
   void restoreState(Map<String, dynamic> s) {
     glyph = s['glyph'] as IconGlyph;
+    artworkBytes = s['artworkBytes'] as Uint8List?;
     bgStart = s['bgStart'] as Color;
     bgEnd = s['bgEnd'] as Color;
     radius = s['radius'] as double;
@@ -97,8 +99,6 @@ class AppController extends ChangeNotifier {
   PrismPalette palette = PrismPalette.obsidianDark;
   YpmAccent accent = YpmAccent.mint;
   bool reduceMotion = false;
-  bool showPixelPet = true;
-  PixelPetStyle petStyle = PixelPetStyle.classicChick;
   bool showRippleSea = true;
 
   NavPage activePage = NavPage.library;
@@ -276,17 +276,6 @@ class AppController extends ChangeNotifier {
 
   void toggleRippleSea() {
     showRippleSea = !showRippleSea;
-    notifyListeners();
-  }
-
-  void setPetStyle(PixelPetStyle s) {
-    petStyle = s;
-    showPixelPet = true;
-    notifyListeners();
-  }
-
-  void togglePixelPet() {
-    showPixelPet = !showPixelPet;
     notifyListeners();
   }
 
@@ -520,6 +509,14 @@ class AppController extends ChangeNotifier {
     if (item == null || redoStack.isEmpty) return;
     undoStack.add(item.snapshotState());
     item.restoreState(redoStack.removeLast());
+    notifyListeners();
+  }
+
+  void previewItunesArtwork(String shortcutId, Uint8List bytes) {
+    final item = selected;
+    if (editingId != shortcutId || item == null || bytes.isEmpty) return;
+    pushUndo();
+    item.artworkBytes = bytes;
     notifyListeners();
   }
 

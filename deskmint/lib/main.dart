@@ -6,7 +6,6 @@ import 'services/tray_service.dart';
 import 'services/window_bounds_service.dart';
 import 'shell.dart';
 import 'theme/ypm_theme.dart';
-import 'widgets/pixel_pet.dart';
 
 String? _parseFolderIconArg(List<String> args) {
   for (int i = 0; i < args.length; i++) {
@@ -74,7 +73,6 @@ class _DeskMintAppState extends State<DeskMintApp> {
   void initState() {
     super.initState();
     _controller.addListener(_onStateChanged);
-    LocalPetGifLoader.libraryVersion.addListener(_onStateChanged);
     _tray = DeskMintTrayService(_controller);
     _tray.init();
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -89,7 +87,6 @@ class _DeskMintAppState extends State<DeskMintApp> {
   @override
   void dispose() {
     _controller.removeListener(_onStateChanged);
-    LocalPetGifLoader.libraryVersion.removeListener(_onStateChanged);
     DeskMintConfigService.saveNow(_controller);
     _configService.dispose();
     _tray.dispose();

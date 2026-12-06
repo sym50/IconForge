@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'dart:io';
 import '../models/shortcut_item.dart';
 import '../theme/ypm_theme.dart';
-import '../widgets/pixel_pet.dart';
 
 /// 本地配置持久化与 Windows 右键菜单注册服务
 /// 配置文件路径：%LOCALAPPDATA%\DeskMint\config.json
@@ -42,19 +41,7 @@ class DeskMintConfigService {
         }
       }
 
-      final petName = decoded['petStyle'] as String?;
-      if (petName != null) {
-        for (final s in PixelPetStyle.values) {
-          if (s.name == petName) controller.petStyle = s;
-        }
-      }
-
-      if (decoded['activeCustomPetId'] is String) {
-        LocalPetGifLoader.activeCustomPetId = decoded['activeCustomPetId'] as String;
-      }
-
       if (decoded['reduceMotion'] is bool) controller.reduceMotion = decoded['reduceMotion'] as bool;
-      if (decoded['showPixelPet'] is bool) controller.showPixelPet = decoded['showPixelPet'] as bool;
       if (decoded['showRippleSea'] is bool) controller.showRippleSea = decoded['showRippleSea'] as bool;
       if (decoded['removeShortcutArrow'] is bool) controller.removeShortcutArrow = decoded['removeShortcutArrow'] as bool;
       if (decoded['removeUacShield'] is bool) controller.removeUacShield = decoded['removeUacShield'] as bool;
@@ -111,10 +98,7 @@ class DeskMintConfigService {
         'palette': controller.palette.name,
         'shortcutFolders': controller.shortcutFolders,
         'accent': controller.accent.name,
-        'petStyle': controller.petStyle.name,
-        'activeCustomPetId': LocalPetGifLoader.activeCustomPetId,
         'reduceMotion': controller.reduceMotion,
-        'showPixelPet': controller.showPixelPet,
         'showRippleSea': controller.showRippleSea,
         'removeShortcutArrow': controller.removeShortcutArrow,
         'removeUacShield': controller.removeUacShield,

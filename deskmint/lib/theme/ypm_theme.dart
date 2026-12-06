@@ -89,7 +89,6 @@ class YpmTheme {
   Color get faint => dark ? const Color(0xFF85858F) : const Color(0xFF71717A);
   Color get accentInk => dark ? const Color(0xFF09090B) : const Color(0xFFFFFFFF);
 
-  bool get enablePrismRim => scene == VisualScenePreset.fullVisuals;
   bool get enableHorizonAurora => scene != VisualScenePreset.silentEco;
 
   Color accentOf(YpmAccent a) => switch ((a, dark)) {

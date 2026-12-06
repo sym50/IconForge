@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import '../models/shortcut_item.dart';
 import '../theme/ypm_theme.dart';
 import '../widgets/icon_badge.dart';
+import '../widgets/itunes_icon_picker.dart';
 import '../widgets/tap.dart';
 
 class StudioPage extends StatelessWidget {
@@ -86,6 +87,14 @@ class StudioPage extends StatelessWidget {
                       ],
                     ),
                   ),
+                  if (controller.sourceTab == 'iTunes') ...[
+                    const SizedBox(height: 10),
+                    ITunesIconPicker(
+                      key: ValueKey(sel.id),
+                      initialQuery: sel.name,
+                      onSelect: (bytes) => controller.previewItunesArtwork(sel.id, bytes),
+                    ),
+                  ],
                   const SizedBox(height: 18),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,

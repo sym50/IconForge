@@ -68,9 +68,9 @@ jobs:
           flutter pub get
           flutter_rust_bridge_codegen generate
           cargo build --manifest-path rust/Cargo.toml --release --target x86_64-pc-windows-msvc
-      - name: Test shortcut scanning, folder persistence and previews
+      - name: Test shortcut scanning, folder persistence, large grids and iTunes
         shell: pwsh
-        run: flutter test test/shortcut_scan_test.dart test/shortcut_folders_test.dart
+        run: flutter test test/shortcut_scan_test.dart test/shortcut_folders_test.dart test/shortcut_grid_test.dart test/itunes_search_test.dart
       - name: Build the Windows app
         shell: pwsh
         run: |
